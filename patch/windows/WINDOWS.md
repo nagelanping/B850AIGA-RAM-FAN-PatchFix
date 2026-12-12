@@ -68,14 +68,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 
 第一遍运行：检测 Secure Boot（ON 则提示去 BIOS 关闭，脚本不能改）→ testsigning OFF 则自动 `bcdedit /set testsigning on` → 内存完整性运行/配置为启用则自动关闭（注册表）→ 测试证书缺失则自动导入同目录 RAMFanTestSign.cer → 有上述改动则提示重启。重启后再次运行同一脚本完成安装：复制驱动到 `%WinDir%\System32\drivers\ramfan.sys`，`sc create RAMFanPnP`（type= kernel, **auto**），复制服务到 `C:\ProgramData\RAMFan\ramfan-service.exe` 并 `--install`（AUTO_START + 依赖 RAMFanPnP），`sc start` 两者（0.5s 常驻喂值）。
 
-安装后验证：
+安装后查看日志。常驻服务独占控制设备，运行时不要并行执行 `--identity`、`--dimm` 或 `--once`。单次自检须先停喂值服务，完成后恢复，步骤见 [INSTALL.md](INSTALL.md)。
 
 ```powershell
 Get-Content C:\ProgramData\RAMFan\ramfan.log -Tail 20   # 观察喂值循环
-C:\ProgramData\RAMFan\ramfan-service.exe --once          # 单次读→写回并读回校验
 ```
 
-卸载：运行 `uninstall.ps1`（自动提权），停删 `RAMFan`/`RAMFanPnP` 服务、删驱动文件与 `ProgramData\RAMFan\ramfan-service.exe` 副本，并默认关闭 testsigning（需重启生效）。
+部署前检查同名服务及目标文件，冲突时停止。部署失败时按喂值服务、驱动的顺序尝试清理本次新增的服务和文件。不要并发注册同名服务：`--install` 也会对已存在的服务返回成功。
+
+卸载脚本 `uninstall.ps1` 自动提权，检查服务删除、文件清理及 testsigning 配置。失败返回 `1`；待重启或清理完成返回 `0`。如提示待重启，重启后重跑卸载脚本。
 
 开发用实机脚本（机主或受权 agent 执行）：`identity-gate-prep.ps1` / `identity-gate-rollback.ps1`，与分发脚本并存，用于开发阶段逐级验证（身份门禁、SMBus 读取、写回）。目标机实测结果：QUERY_HW `SMBusBase=0x0b00 ChipId=d802 HwMatched=1`；`--dimm` 已装 `0x53/0x51` OK、空槽 `0x50/0x52` BUS_ERR；`--once` 6 轮 `status=0 written/readback 一致`；常驻 RUNNING 0.5s 每轮 FEED ok 写回一致。
 

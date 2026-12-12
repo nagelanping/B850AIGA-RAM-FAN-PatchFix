@@ -34,7 +34,7 @@ BIOS 将内存风扇温度源配置为 NCT6796D 的 `Virtual_TEMP`。该通道�
 ## 验证
 
 - Linux：安装见包内 `INSTALL.md`；停止服务用 systemd。
-- Windows：安装脚本完成即启动喂值服务 `RAMFan`；单次自检用 `ramfan-service.exe --once`，成功返回 0。
+- Windows：安装完成后查看 `C:\ProgramData\RAMFan\ramfan.log` 中最新的 `FEED ok` 记录。常驻服务 `RAMFan` 独占设备，运行时不要另开 `--once` 自检。
 
 已知边界：服务停止不清除最后一次写入的 `Virtual_TEMP` 值，该值保持到 NCT 复位或系统重启。连续读取失败时保持旧值；极小概率的长时间失败会使旧值过期。
 

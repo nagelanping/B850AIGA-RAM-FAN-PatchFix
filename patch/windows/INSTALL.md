@@ -45,6 +45,8 @@
    脚本会提示；**重启后再次运行同一命令**完成驱动 `RAMFanPnP` 与喂值服务 `RAMFan`
    的安装（两者均为 AUTO_START，开机自动恢复喂值）。
 
+不要并行安装或卸载。部署时若发现同名服务或目标文件，脚本会停止，不覆盖已有文件。请先确认它们属于本补丁，再运行卸载脚本清理。部署失败时脚本尝试撤销本次创建的服务与文件；此前的系统设置和证书不会一并恢复。
+
 ## 验证
 
 - 查看喂值日志：
@@ -55,22 +57,34 @@
 
   正常应看到类似 `FEED ok: max=35°C written=35 readback=35`，温度随 DIMM
   实际温度变化（跑内存压力测试可观察到升温）。
-- 单次自检（驱动加载后）：
+- `RAMFan` 常驻时独占设备。需要单次自检时，在解压目录用管理员 PowerShell 暂停喂值，保持驱动 `RAMFanPnP` 运行。`--once` 会实际写入温度并读回校验。以下命令适用于 `RAMFan` 正在运行的情况：
 
   ```powershell
-  .\ramfan-service.exe --once   # 在解压目录（或 C:\ProgramData\RAMFan\）执行
+  Stop-Service RAMFan -ErrorAction Stop
+  try {
+      .\ramfan-service.exe --once
+      if ($LASTEXITCODE -ne 0) { throw "自检失败：$LASTEXITCODE" }
+  } finally {
+      Start-Service RAMFan -ErrorAction Stop
+  }
   ```
 
-  成功返回 0，输出各槽状态与写回校验。
+  自检后确认日志继续出现新的 `FEED ok` 记录。
 
 ## 卸载
+
+在安装时使用的原始解压目录中执行。请保留同一版本的驱动和服务程序，脚本会核对服务路径和目标文件的 SHA-256。核验或清理失败时，脚本不会修改 testsigning。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\uninstall.ps1
 ```
 
-停止/删除服务与驱动文件，并默认关闭 testsigning（与安装自动开启对应，**需重启生效**）。
-若 `ramfan.sys` 因驱动仍加载而无法删除，重启后即可移除（服务项已删除，重启不会自动加载）。
+脚本停止并删除服务，清理驱动和服务程序，保留日志，默认关闭 testsigning。根据最后的提示处理：
+
+- 卸载完成：脚本未发现需要继续清理的项目。
+- 卸载待重启：重启后再次运行卸载脚本，核对服务状态并清理被占用的文件。
+- 卸载未完成：退出码为 `1`。按报错检查残留服务、文件和启动配置，处理后重试。前两种结果的退出码均为 `0`。
+
 卸载不清除 NCT 最后写入值（保留到 NCT 复位/系统重启），风扇会保持最后写入的转速直到重启。
 
 卸载脚本不自动改动项（由你自行决定）：
@@ -82,7 +96,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\uninstall.ps1
 ## 已知边界与风险
 
 - 内核驱动一旦加载，`sc stop` 可能返回 1052、无法热卸载，换新驱动需重启。
-- 测试签名版非正式发布签名；需关闭 Secure Boot/testsigning/内存完整性运行，安全姿态低于默认。
+- 测试签名版运行时需要开启 testsigning、关闭 Secure Boot 和内存完整性，会降低系统安全性。
 - 连续读取失败时保持最后写入值；可能的长时间失败会使旧值过期。
 - 两个服务均为 AUTO_START（开机自启）：卸载脚本删除服务项后，重启不再自动加载。
 

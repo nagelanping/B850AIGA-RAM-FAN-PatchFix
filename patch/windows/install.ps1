@@ -37,7 +37,8 @@ function Wait-Running([string]$name, [int]$timeoutSec) {
     $deadline = (Get-Date).AddSeconds($timeoutSec)
     do {
         $s = sc.exe query $name 2>&1
-        if ($s -match 'RUNNING') { return $true }
+        if ($LASTEXITCODE -ne 0) { throw "sc query $name 失败 (exit $LASTEXITCODE)" }
+        if ($s -match '\bRUNNING\b') { return $true }
         Start-Sleep -Milliseconds 300
     } while ((Get-Date) -lt $deadline)
     return $false
@@ -156,42 +157,72 @@ if (-not $SkipCheck) {
 }
 
 # ---- 6. 冲突服务检测 ----
-$existing = sc.exe query RAMFanPnP 2>&1
-if ($existing -match 'SERVICE_NAME: RAMFanPnP') {
-    Fail '内核驱动服务 RAMFanPnP 已存在。先运行 uninstall.ps1 清理，或直接 sc start RAMFanPnP 启动。'
-}
-$svcExisting = sc.exe query RAMFan 2>&1
-if ($svcExisting -match 'SERVICE_NAME: RAMFan') {
-    Fail '喂值服务 RAMFan 已存在。先运行 uninstall.ps1 清理。'
+function Assert-ServiceAbsent([string]$name) {
+    sc.exe query $name | Out-Null
+    if ($LASTEXITCODE -eq 0) { throw "服务 $name 已存在，请先运行 uninstall.ps1 清理。" }
+    if ($LASTEXITCODE -ne 1060) { throw "sc query $name 失败 (exit $LASTEXITCODE)" }
 }
 
-Write-Host ''
-Write-Host '环境检测通过，开始安装 ...' -ForegroundColor Green
+function Undo-Deployment([string]$name, [bool]$created, [string]$file, [bool]$copied) {
+    if ($created) {
+        try {
+            sc.exe stop $name
+            if ($LASTEXITCODE -notin 0, 1060, 1062) {
+                Write-Warning "sc stop $name 返回 $LASTEXITCODE，可能需要重启。"
+            }
+            sc.exe delete $name
+            if ($LASTEXITCODE -notin 0, 1060, 1072) { throw "sc delete $name 失败 (exit $LASTEXITCODE)" }
+        } catch { Write-Warning "回滚 $name 失败：$_" }
+    }
+    if ($copied) {
+        try {
+            Remove-Item -LiteralPath $file -Force
+        } catch { Write-Warning "无法删除 $file，请重启后检查：$_" }
+    }
+}
 
-# ---- 7. 安装内核驱动（AUTO_START：开机自启）----
 $dstSys = Join-Path $env:WINDIR 'System32\drivers\ramfan.sys'
-Copy-Item $sys $dstSys -Force
-sc.exe create RAMFanPnP type= kernel start= auto binPath= $dstSys 2>&1 | ForEach-Object { Write-Host "  $_" }
-if ($LASTEXITCODE -ne 0) { Fail "sc create RAMFanPnP 失败 (exit $LASTEXITCODE)" }
-sc.exe start RAMFanPnP 2>&1 | ForEach-Object { Write-Host "  $_" }
-if (-not (Wait-Running RAMFanPnP 10)) {
-    sc.exe delete RAMFanPnP 2>&1 | ForEach-Object { Write-Host "  $_" }
-    Fail '驱动未能启动（已删除服务项 RAMFanPnP，可修复后重跑）。常见原因：testsigning /set 后尚未重启、测试证书未导入本机、或 HVCI/Secure Boot 未按前置条件关闭。查看系统事件日志 7045/7000。'
-}
-Write-Host '  [OK] 内核驱动 RAMFanPnP RUNNING（AUTO_START）' -ForegroundColor Green
-
-# ---- 8. 安装喂值服务（复制到稳定路径再注册；AUTO_START + 依赖 RAMFanPnP）----
 $progData = 'C:\ProgramData\RAMFan'
-New-Item -ItemType Directory -Path $progData -Force | Out-Null
 $svcDst = Join-Path $progData 'ramfan-service.exe'
-Copy-Item $svc $svcDst -Force
-& $svcDst --install
-if ($LASTEXITCODE -ne 0) { Fail '用户态服务安装失败。' }
-sc.exe start RAMFan 2>&1 | ForEach-Object { Write-Host "  $_" }
-if (-not (Wait-Running RAMFan 15)) {
-    sc.exe stop RAMFan 2>&1 | ForEach-Object { Write-Host "  $_" }
-    sc.exe delete RAMFan 2>&1 | ForEach-Object { Write-Host "  $_" }
-    Fail '喂值服务未能进入 RUNNING（已删除服务 RAMFan）。查看日志 C:\ProgramData\RAMFan\ramfan.log。'
+$sysCopied = $driverCreated = $svcCopied = $svcCreated = $false
+try {
+    Assert-ServiceAbsent RAMFanPnP
+    Assert-ServiceAbsent RAMFan
+    foreach ($path in $dstSys, $svcDst) {
+        if (Test-Path -LiteralPath $path) { throw "目标已存在，请先核实并清理：$path" }
+    }
+    Write-Host '环境检测通过，开始安装 ...' -ForegroundColor Green
+
+    # ---- 7. 安装内核驱动。复制时不覆盖已有文件，成功后才记录回滚责任。----
+    [IO.File]::Copy($sys, $dstSys, $false)
+    $sysCopied = $true
+    sc.exe create RAMFanPnP type= kernel start= auto binPath= $dstSys
+    if ($LASTEXITCODE -ne 0) { throw "sc create RAMFanPnP 失败 (exit $LASTEXITCODE)" }
+    $driverCreated = $true
+    sc.exe start RAMFanPnP
+    if ($LASTEXITCODE -ne 0 -or -not (Wait-Running RAMFanPnP 10)) {
+        throw "驱动未能启动 (exit $LASTEXITCODE)。请检查重启、测试签名、证书及 HVCI/Secure Boot 设置，查看系统事件日志 7045/7000。"
+    }
+    Write-Host '  [OK] 内核驱动 RAMFanPnP RUNNING（AUTO_START）' -ForegroundColor Green
+
+    # ---- 8. 安装喂值服务（AUTO_START + 依赖 RAMFanPnP）----
+    New-Item -ItemType Directory -Path $progData -Force | Out-Null
+    [IO.File]::Copy($svc, $svcDst, $false)
+    $svcCopied = $true
+    # --install 也接受同名服务，注册前再查一次。
+    Assert-ServiceAbsent RAMFan
+    & $svcDst --install
+    if ($LASTEXITCODE -ne 0) { throw "用户态服务安装失败 (exit $LASTEXITCODE)" }
+    $svcCreated = $true
+    sc.exe start RAMFan
+    if ($LASTEXITCODE -ne 0 -or -not (Wait-Running RAMFan 15)) {
+        throw "喂值服务未能进入 RUNNING (exit $LASTEXITCODE)。查看日志 C:\ProgramData\RAMFan\ramfan.log。"
+    }
+} catch {
+    $reason = $_.Exception.Message
+    Undo-Deployment RAMFan $svcCreated $svcDst $svcCopied
+    Undo-Deployment RAMFanPnP $driverCreated $dstSys $sysCopied
+    Fail $reason
 }
 Write-Host '  [OK] 喂值服务 RAMFan RUNNING（AUTO_START，开机自启）' -ForegroundColor Green
 
@@ -200,5 +231,4 @@ Write-Host '=== 安装完成 ===' -ForegroundColor Green
 Write-Host '两个服务均为 AUTO_START：系统重启后自动恢复喂值，无需手动启动。'
 Write-Host '喂值日志：C:\ProgramData\RAMFan\ramfan.log'
 Write-Host "查看最近写入：Get-Content C:\ProgramData\RAMFan\ramfan.log -Tail 20"
-Write-Host "单次自检：& '$svcDst' --once"
 Write-Host "卸载回滚：powershell -NoProfile -ExecutionPolicy Bypass -File '$scriptDir\uninstall.ps1'"

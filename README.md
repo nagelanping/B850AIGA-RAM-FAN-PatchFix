@@ -16,8 +16,8 @@ BIOS 将内存风扇温度源配置为 NCT6796D 的 `Virtual_TEMP`。该通道�
 
 | 平台    | 发布包                                            | 说明                                             |
 | ------- | ------------------------------------------------- | ------------------------------------------------ |
-| Linux   | `B850AIGA-RAM-FAN-PatchFix_Linux.tar.gz`        | 正式版，需`spd5118` hwmon                      |
-| Windows | `B850AIGA-RAM-FAN-PatchFix_Windows_TestSign.7z` | 测试签名，非正式签名；随包脚本一键配置环境并安装 |
+| Linux   | `B850AIGA-RAM-FAN-PatchFix.tar.gz` | 正式版，需 `spd5118` hwmon |
+| Windows | `B850AIGA-RAM-FAN-PatchFix.7z` | 测试签名版，安装前请阅读下方安全说明 |
 
 解压后，按包内 `INSTALL.md` 安装。
 

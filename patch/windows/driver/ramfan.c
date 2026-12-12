@@ -1,20 +1,15 @@
 /* ramfan.c — B850AIGA RAM-FAN 非 PnP 控制设备驱动（身份门禁 + 受控 SMBus 读取）
  *
- * 2026-09-05 机主批准受控非 PnP 访问模型（见 AGENTS.md“授权边界”），
- * 并批准 §5.2 第 2 步受控 SMBus 试验（读 DIMM；见 LOG.md 2026-09-05 决策记录）。
- * PnP 绑定（upper-filter / function-driver）已证伪移除，不再接收
- * EvtDeviceAdd/translated resources。本驱动以普通内核服务方式加载
- * （sc create type= kernel），创建控制设备 \Device\RamFanVirtTemp。
+ * 目标机上 PNP0C02 上层过滤驱动和功能驱动替换均不可行。驱动不接收 EvtDeviceAdd 或
+ * translated resources，以普通内核服务方式加载（sc create type= kernel），
+ * 创建控制设备 \Device\RamFanVirtTemp。
  *
- * 阶段（§5.2）：
- *   - 第 1 步身份门禁（已实机验证）：IOCTL_RAMFAN_QUERY_HW：DEV_790B 存在性
- *     （Enum\PCI 前缀枚举）+ NCT chip id（0x2e/0x2f）判定 HwMatched。
- *   - 第 2 步受控 SMBus 读取（已实机验证）：READ_DIMM_TEMP 读全部候选 SPD 槽；
- *     确认已装 0x53/0x51、空槽 0x52/0x50（BUS_ERR+0x06）。
- *   - 第 3 步单次写回（2026-09-05 机主批准）：FEED_ONCE 读取→校验→最高温→
- *     NCT page 0x0c/reg 0x36 写回并读回校验；页保存/恢复在 hw.c。
- *   - 常驻喂值阶段（2026-09-06）：服务端 0.5s 周期 FEED_ONCE 复用本驱动；
- *     方案 B：每轮全读 4 槽 + 屏蔽异常温度（0°C/越界），只取有效最高温。
+ * QUERY_HW 根据 DEV_790B 是否存在（Enum\PCI 前缀枚举）和 NCT chip id
+ * （0x2e/0x2f）判定 HwMatched。READ_DIMM_TEMP 读取全部候选 SPD 槽。
+ * 目标机实测 0x53/0x51 已装，空槽 0x52/0x50 返回 BUS_ERR 和 0x06。
+ *
+ * 常驻服务每 0.5 秒调用 FEED_ONCE。驱动每轮读取 4 槽，排除 0°C 和越界值，
+ * 将最高有效温度写入 NCT page 0x0c/reg 0x36 并读回校验。hw.c 负责保存和恢复页。
  */
 #include "ramfan.h"
 
@@ -24,8 +19,8 @@ typedef struct _RAMFAN_DRIVER_CONTEXT {
     LONG ActiveUsers;
     KEVENT ActiveUsersZero;
     BOOLEAN Removing;          /* EvtDriverUnload 已开始 */
-    /* 身份门禁缓存（M1-5 折中，2026-09-06 机主决定）：chip id/控制器存在性在运行中
-     * 不变，FEED 高频路径每 60s 才重跑一次门禁（注册表枚举 + 0x2e/0x2f 探针），
+    /* 运行期间 chip id 和控制器存在性不变，因此 FEED 每 60 秒才重新检查一次
+     * 身份（注册表枚举和 0x2e/0x2f 探针），
      * 其余轮次用缓存结果。仅串行队列内 FEED 读写，无需额外锁。 */
     BOOLEAN GateCached;
     BOOLEAN GateMatched;
@@ -106,7 +101,7 @@ RamFanQueryHw(RAMFAN_QUERY_HW_OUT *out)
     return STATUS_SUCCESS;
 }
 
-/* ---- 带缓存的身份门禁（FEED 高频路径用；60s 心跳，M1-5） ----
+/* ---- 带缓存的身份门禁（FEED 高频路径用；60s 心跳） ----
  * chip id/控制器存在性运行中不变；FEED 每轮跳过门禁只查缓存，超过 60s
  * （QPC 计时）才重跑 RamFanQueryHw。返回匹配结果；QUERY_HW IOCTL 仍走
  * 无缓存的 RamFanQueryHw（诊断语义）。串行队列内调用，缓存无锁。
@@ -136,7 +131,7 @@ RamFanIdentityCached(RAMFAN_DRIVER_CONTEXT *ctx)
     return ctx->GateMatched;
 }
 
-/* ---- 读 DIMM 槽温度（受控 SMBus，§5.2 第 2/3 步 + 常驻） ----
+/* ---- 读 DIMM 槽温度（受控 SMBus） ----
  * slotMask：bit i = 读 kSpdAddrs[i] 槽（0x53,0x52,0x51,0x50）。mask 位为 0 的槽
  * 不访问 SMBus（Status=UNCHECKED）。READ_DIMM_TEMP/FEED 当前都用全 mask
  * （0x0F）读全部候选；mask 参数保留供未来只读子集用。
@@ -184,7 +179,7 @@ RamFanReadDimmTemp(BOOLEAN gateDone, UCHAR slotMask,
         }
 
         /* 每槽最多两次尝试：第一轮瞬时垃圾（raw=0xffxx/hst 无数据）或超时
-         * 时立即重试一次，消除偶发空档（2026-09-06 机主决定）。
+         * 时立即重试一次，消除偶发空档。
          * BUS_ERR 不重试：空槽 NACK 是稳定常态，重试只会徒增 SMBus 流量。 */
         for (attempt = 0; attempt < 2; attempt++) {
             USHORT raw = 0;
@@ -240,7 +235,7 @@ RamFanReadDimmTemp(BOOLEAN gateDone, UCHAR slotMask,
 
 /* ---- FEED_ONCE：全读候选槽 → 温度过滤 → 最高温 → NCT 写回并读回校验（常驻） ----
  * 身份门禁不匹配（Status=3）时不返回槽数据、不做任何事务。
- * 方案 B（2026-09-06 机主决定）：不做空槽隔离/映射状态机，每轮全读 4 槽；
+ * 每轮读取全部 4 槽，不维护空槽隔离或映射状态机。
  * 温度过滤是关键：RamFanReadDimmTemp 已把换算后 <RAMFAN_TEMP_MIN(1°C)
  * 或 >120°C 归 BAD_DATA，0°C/垃圾不会成为候选。空槽无论返回 BUS_ERR 还是
  * 偶发杂散数据都不会污染判断（每轮独立，无跨轮状态）。

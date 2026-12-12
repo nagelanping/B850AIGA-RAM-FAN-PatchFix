@@ -1,7 +1,7 @@
 # Linux 安装指南
 
 本教程安装 `ram-fan-virtual-temp` systemd 服务。服务每 0.5 秒读取 `spd5118` hwmon 的 DIMM 温度，并将最高温度写入 NCT6796D 的 `Virtual_TEMP`（页 `0x0c`、reg `0x36`）。
-本指南适用于 `B850AIGA-RAM-FAN-PatchFix_Linux.tar.gz` 发布包。用户不需要 Git、Cargo 或源码。
+本指南适用于 `B850AIGA-RAM-FAN-PatchFix.tar.gz` 发布包。用户不需要 Git、Cargo 或源码。
 
 发布包目录应包含：
 

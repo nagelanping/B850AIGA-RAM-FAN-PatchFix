@@ -1,7 +1,7 @@
 /* ramfan-service.c — B850AIGA RAM-FAN Virtual_TEMP 补丁服务（测试签名公测版；常驻喂值 + 开机自启）
  *
  *   - --identity：只读身份门禁检查（QUERY_HW，不访问 SMBus、不写 NCT）
- *   - --dimm：受控 SMBus 读取实验（READ_DIMM_TEMP，读全部候选槽并打印状态；不写 NCT）
+ *   - --dimm：受控 SMBus 读取（READ_DIMM_TEMP，读全部候选槽并打印状态；不写 NCT）
  *   - --once：单次写回（FEED_ONCE：读→校验→最高温→NCT Virtual_TEMP 写回）
  *   - --install / --uninstall：SCM 安装（公测版 AUTO_START 开机自启，依赖 RAMFanPnP）
  *   - 默认 SCM 模式：启动时身份门禁检查，随后 0.5s 周期 FEED_ONCE 循环；
@@ -26,7 +26,6 @@
 static SERVICE_STATUS         g_Status;
 static SERVICE_STATUS_HANDLE  g_StatusHandle = NULL;
 static HANDLE                 g_StopEvent = NULL;
-/* SCM 服务安装/卸载已批准（常驻阶段 2026-09-05）；公测版 AUTO_START 开机自启（2026-09-06） */
 /* ---- 日志（服务模式写文件；--once 同时输出 stdout） ---- */
 static void
 LogMessage(const char *fmt, ...)
@@ -65,7 +64,7 @@ OpenDevice(void)
                        NULL);
 }
 
-/* ---- 身份门禁检查（阶段 §5.2 第 1 步）：只读 QUERY_HW ---- */
+/* ---- 身份门禁检查：只读 QUERY_HW ---- */
 /* 返回 0=身份匹配 1=硬件/IO 失败或身份不匹配 2=参数错误。不访问 SMBus、不写 NCT。 */
 static int
 RunIdentityGateCheck(void)
@@ -105,7 +104,7 @@ RunIdentityGateCheck(void)
     return 0;
 }
 
-/* ---- 实验观测：调用 READ_DIMM_TEMP 打印每槽状态（§5.2 第 2 步） ---- */
+/* ---- --dimm：调用 READ_DIMM_TEMP 打印每槽状态 ---- */
 /* 返回 0=成功（至少一个槽返回数据） 1=失败/身份不匹配 2=参数错误。不写 NCT。 */
 static int
 RunReadDimm(void)
@@ -151,7 +150,7 @@ RunReadDimm(void)
 
 
 
-/* ---- 写回：--once 执行一次完整喂值（§5.2 第 3 步已批准） ---- */
+/* ---- 写回：--once 执行一次完整喂值 ---- */
 static int
 RunFeedOnce(void)
 {
@@ -428,7 +427,7 @@ InstallService(void)
                          L"RAMFan VirtualTEMP Feeder",
                          SERVICE_ALL_ACCESS,
                          SERVICE_WIN32_OWN_PROCESS,
-                         SERVICE_AUTO_START,   /* 公测版开机自启（机主 2026-09-06 定案） */
+                         SERVICE_AUTO_START,   /* 公测版开机自启 */
                          SERVICE_ERROR_NORMAL,
                          path, NULL, NULL, depend, NULL, NULL);
     if (svc == NULL && GetLastError() != ERROR_SERVICE_EXISTS) {

@@ -1,7 +1,7 @@
 #pragma once
 
 // ramfan.h — 驱动侧声明（非 PnP 控制设备 + 身份门禁 + 受控 SMBus 读取）
-// 2026-09-05 批准模型。共享常量/IOCTL 定义在 ramfan_ioctl.h（服务也包含）。
+// 驱动与服务共用的常量和 IOCTL 定义在 ramfan_ioctl.h。
 
 #include <ntddk.h>
 #include <wdf.h>
@@ -22,7 +22,7 @@ NTSTATUS RamFanProbeFchSmbusController(BOOLEAN *foundOut, USHORT *baseOut);
 /* NCT chip id：标准 SIO 0x2e/0x2f 解锁→读 0x20/0x21→锁定。只在驱动内部执行。 */
 NTSTATUS RamFanProbeNctChipId(UCHAR *hi, UCHAR *lo);
 
-/* SMBus HST word read（基址白名单 0xb00，§5.2 第 2 步）。
+/* SMBus HST word read（基址白名单 0xb00）。
  * hstStsOut 回传原始 HST_STS 供分类。调用方必须已过身份门禁并串行调用。 */
 NTSTATUS RamFanSmbusReadWord(USHORT base, UCHAR addr7, UCHAR cmd,
                             USHORT *rawOut, UCHAR *hstStsOut);
@@ -30,7 +30,7 @@ NTSTATUS RamFanSmbusReadWord(USHORT base, UCHAR addr7, UCHAR cmd,
 /* 温度换算：((raw<<3)>>5)*25/100，返回 ULONG 供调用方做范围校验 */
 ULONG RamFanCelsiusFromRaw(USHORT raw);
 
-/* NCT Virtual_TEMP 写回（page 0x0c / reg 0x36，°C×1，§5.2 第 3 步）。
+/* NCT Virtual_TEMP 写回（page 0x0c / reg 0x36，°C×1）。
  * 端口固定为白名单 0x295/0x296。写前保存当前页、成功或失败都尽力恢复；
  * 读回不一致返回 STATUS_IO_DEVICE_ERROR。 */
 NTSTATUS RamFanNctWriteVirtTemp(UCHAR celsius, UCHAR *readBackOut);

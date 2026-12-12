@@ -1,7 +1,7 @@
 #pragma once
 
 // ramfan_ioctl.h — 驱动与服务共享的 IOCTL 定义（身份门禁 + 受控读取 + 单次写回）
-// 所有常量来自 LOG.md 已确认事实，禁止改动温度源/曲线相关寄存器。
+// 禁止改动温度源和曲线相关寄存器。
 
 #ifdef __cplusplus
 extern "C" {
@@ -15,7 +15,7 @@ extern "C" {
 #define RAMFAN_DOS_DEVICE_NAME L"\\DosDevices\\RamFanVirtTemp"
 #define RAMFAN_WIN32_DEVICE    L"\\\\.\\RamFanVirtTemp"
 
-// ---- 固定目标端口白名单（2026-09-05 机主批准的非 PnP 受控模型）----
+// ---- 非 PnP 驱动的固定端口白名单 ----
 // ACPI/历史证据值；只作为驱动内部固定访问目标与拒绝式平台校验，不代表独占授权。
 #define RAMFAN_SMBUS_RESOURCE_START       0x0b00
 #define RAMFAN_SMBUS_RESOURCE_LENGTH      0x10
@@ -42,7 +42,7 @@ extern "C" {
 // SPD 温度命令
 #define SPD_CMD_TEMP 0x31
 
-// SPD 7-bit 地址轮询顺序（LOG.md）
+// SPD 7-bit 地址轮询顺序
 #define RAMFAN_SPD_ADDR_COUNT 4
 #define RAMFAN_SPD_ADDR_53 0x53
 #define RAMFAN_SPD_ADDR_52 0x52
@@ -62,14 +62,13 @@ extern "C" {
 #define NCT_EXPECTED_CHIP_ID_LO 0x02
 
 
-// Virtual_TEMP 写回目标（LOG.md 已确认：page 0x0c、reg 0x36，°C×1）
+// Virtual_TEMP 写回目标（page 0x0c、reg 0x36，°C×1）
 // 禁止写 page 0x09 的曲线/模式/温度源寄存器
 #define NCT_VIRT_TEMP_PAGE 0x0c
 #define NCT_VIRT_TEMP_REG  0x36
 // ---- 温度范围 ----
-// 有效 DIMM 温度 1..120°C：0°C 属明显异常（DDR 运行中不可能，通常是空槽
-// 偶发读回 raw=0 的垃圾），屏蔽——不得作为已装判定或写入值（2026-09-06 机主决定）。
-// 120°C 以上越界同样拒绝。
+// 有效 DIMM 温度为 1..120°C。0°C 通常是空槽偶发返回 raw=0 导致的异常值，
+// 不得据此判定已安装 DIMM 或将其写回。超过 120°C 的读数也须拒绝。
 #define RAMFAN_TEMP_MIN 1
 #define RAMFAN_TEMP_MAX 120
 
@@ -82,20 +81,20 @@ extern "C" {
 // ---- 每个 DIMM 槽的结果 ----
 typedef struct _RAMFAN_DIMM_RESULT {
     unsigned char Address;   // 7-bit SPD 地址
-    unsigned char  Status;    // 0=成功 1=NACK(保留给写回阶段) 2=超时 3=总线错误/不确定 4=非法数据
+    unsigned char  Status;    // 0=成功 1=NACK(保留) 2=超时 3=总线错误/不确定 4=非法数据
     unsigned short Raw;      // 原始 word（成功时）
     unsigned char  Celsius;  // 换算温度（成功且在有效范围时）
     unsigned char  HstSts;   // 事务后的原始 HST_STS（诊断；0x02 可为成功标志）
 } RAMFAN_DIMM_RESULT;
 
 #define RAMFAN_DIMM_OK          0
-#define RAMFAN_DIMM_NACK        1   /* 保留给写回阶段；第 2 步空槽/无设备以 BUS_ERR+HstSts 呈现 */
+#define RAMFAN_DIMM_NACK        1   /* 保留；空槽或无设备时返回 BUS_ERR 和原始 HstSts */
 #define RAMFAN_DIMM_TIMEOUT     2
-#define RAMFAN_DIMM_BUS_ERR     3   /* 0x04/0x06 含空槽 NACK 与 CRC，语义由 §5.2 第 2 步实验确认 */
+#define RAMFAN_DIMM_BUS_ERR     3   /* 0x04/0x06 含空槽 NACK 与 CRC */
 #define RAMFAN_DIMM_BAD_DATA    4
 #define RAMFAN_DIMM_UNCHECKED  5
 
-// ---- IOCTL（QUERY_HW / READ_DIMM_TEMP / FEED_ONCE 均已批准启用；见 LOG.md 2026-09-05）----
+// ---- IOCTL（QUERY_HW / READ_DIMM_TEMP / FEED_ONCE）----
 #define RAMFAN_IOCTL_BASE FILE_DEVICE_UNKNOWN
 
 // 输出：身份门禁结果（只读探针；不访问 SMBus 事务寄存器、不写 NCT）
@@ -117,12 +116,12 @@ typedef struct _RAMFAN_READ_DIMM_OUT {
     RAMFAN_DIMM_RESULT Slots[RAMFAN_SPD_ADDR_COUNT];
 } RAMFAN_READ_DIMM_OUT;
 
-// ---- FEED_ONCE 输出（§5.2 第 3 步已批准）----
+// ---- FEED_ONCE 输出 ----
 // Status: 0=成功写入并读回一致 1=读取失败未写 2=写入失败/读回不一致
 //         3=硬件不匹配
 typedef struct _RAMFAN_FEED_ONCE_OUT {
     unsigned char  Status;           // RAMFAN_FEED_* 值
-    unsigned char  MaxCelsius;       // 本轮最高有效温度（读取全部成功时）
+    unsigned char  MaxCelsius;       // 本轮最高有效温度（至少一槽有效时）
     unsigned char  WrittenCelsius;   // 实际写入 NCT 的值（未写时 0）
     unsigned char  ReadBackCelsius;  // 写入后读回值（未写时 0）
     RAMFAN_DIMM_RESULT Slots[RAMFAN_SPD_ADDR_COUNT];
@@ -132,7 +131,7 @@ typedef struct _RAMFAN_FEED_ONCE_OUT {
 #define RAMFAN_FEED_READ_FAILED    1
 #define RAMFAN_FEED_WRITE_FAILED   2
 #define RAMFAN_FEED_HW_MISMATCH    3
-/* 4=RAMFAN_FEED_HW_UNAVAILABLE 已废弃（受控模型已批准），不再引用 */
+/* 4=RAMFAN_FEED_HW_UNAVAILABLE 已废弃，不再引用 */
 
 #ifndef CTL_CODE
 #define CTL_CODE(DeviceType, Function, Method, Access) \

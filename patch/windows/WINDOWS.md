@@ -12,14 +12,12 @@ PnP 绑定（upper-filter / function-driver）已在实验 B/C 证伪并删除�
 - `IOCTL_RAMFAN_FEED_ONCE`：一次完成读取→校验→最高温→写回并读回校验（NCT page `0x0c` / reg `0x36`），页保存/恢复。方案 B：每轮全读 4 槽，有效温度 1..120°C（0°C 屏蔽），单槽瞬时垃圾/超时同轮重试一次；无任一有效温度槽才整轮不写。身份门禁 60s 缓存心跳。
 - 服务：`--identity` 门禁、`--dimm` 读取实验、`--once` 单次写回、`--install`/`--uninstall`；SCM 常驻 0.5s FEED_ONCE 循环（AUTO_START 开机自启，依赖驱动服务 RAMFanPnP），连续失败退避、恢复失败独立 FATAL、日志节流、停止保留 NCT 值。
 
-## 授权边界
+## 硬件访问边界
 
 - **身份依据**：适用主板为 MS-iCraft B850 AIGA。驱动的 `HwMatched` 判定只检查系统枚举中是否存在目标控制器 `DEV_790B` 及 NCT chip id 是否为 `0xd802`，不验证主板型号。
 - **访问依据**：无已确认的 Windows 资源持有或独占授权。ACPI/PCI 证据不能推出端口访问授权。
-- **实验批准**：2026-09-05 批准本目标机受控实验例外，逐级批准至常驻喂值并实机验证。
-- **发布批准**：2026-09-06 定案——测试签名公测版为最终交付形态，无官方认证计划。
 
-当前批准允许的驱动硬件访问：系统 PnP 枚举读 `Enum\PCI`（DEV_790B 存在性）、标准 SIO `0x2e/0x2f`（chip id 探针）、SMBus 基址 `0xb00` 事务寄存器（SPD word-read，命令 `0x31`）、NCT 自定义 SIO `0x295/0x296`（仅写 page `0x0c` / reg `0x36` 并读回校验，页保存/恢复）。不提供任意端口或任意寄存器 IOCTL。
+驱动访问范围：系统 PnP 枚举读 `Enum\PCI`（DEV_790B 存在性）、标准 SIO `0x2e/0x2f`（chip id 探针）、SMBus 基址 `0xb00` 事务寄存器（SPD word-read，命令 `0x31`）、NCT 自定义 SIO `0x295/0x296`（仅写 page `0x0c` / reg `0x36` 并读回校验，页保存/恢复）。不提供任意端口或任意寄存器 IOCTL。
 
 ## 前置条件
 
@@ -50,15 +48,15 @@ pwsh -NoProfile -File .\test-smbus-model.ps1
 
 两个脚本不加载驱动、不打开设备、不访问端口。
 
-## 发布打包（签名与组装）
+## 编译、签名和打包
 
 ```powershell
 pwsh -NoProfile -File .\build-release.ps1
 ```
 
-`build-release.ps1` 只签名并组装 `release/windows/`（gitignore）：驱动 `/ph` 页哈希签名、服务 exe 普通签名（签名对象是发布副本，源保持未签，重跑不累积签名），并连同根 README.md、LICENSE 一起复制，最后打印包内容清单。前置：先运行 `build.ps1 -Configuration Release`。
+在 `patch/windows/` 下运行。需要 PowerShell 7、PATH 中的 `7z.exe`、Windows SDK 的 x64 SignTool，以及 `LocalMachine\My` 中与 `RAMFanTestSign.cer` 匹配且可用的签名私钥。签名主机须能通过 `signtool verify /pa` 验证该证书。
 
-压缩由发布者手动完成：将 `release/windows/` 全部文件压为 `B850AIGA-RAM-FAN-PatchFix_Windows_TestSign.7z` 上传 GitHub release。
+脚本运行两项离线自检并编译 x64 Release，在临时目录中签署驱动（`/ph`）和服务副本，逐一验签。两份二进制、安装和卸载脚本、公开证书、安装指南、README 和许可证共八个文件打入 7z。通过 `7z t` 后写入 `release/B850AIGA-RAM-FAN-PatchFix.7z` 并输出 SHA-256。脚本不安装驱动，也不上传文件。
 
 ## 实机安装/验证（分发脚本，一键流程）
 
@@ -78,7 +76,7 @@ Get-Content C:\ProgramData\RAMFan\ramfan.log -Tail 20   # 观察喂值循环
 
 卸载脚本 `uninstall.ps1` 自动提权，检查服务删除、文件清理及 testsigning 配置。失败返回 `1`；待重启或清理完成返回 `0`。如提示待重启，重启后重跑卸载脚本。
 
-开发用实机脚本（机主或受权 agent 执行）：`identity-gate-prep.ps1` / `identity-gate-rollback.ps1`，与分发脚本并存，用于开发阶段逐级验证（身份门禁、SMBus 读取、写回）。目标机实测结果：QUERY_HW `SMBusBase=0x0b00 ChipId=d802 HwMatched=1`；`--dimm` 已装 `0x53/0x51` OK、空槽 `0x50/0x52` BUS_ERR；`--once` 6 轮 `status=0 written/readback 一致`；常驻 RUNNING 0.5s 每轮 FEED ok 写回一致。
+开发用实机脚本：`identity-gate-prep.ps1` / `identity-gate-rollback.ps1`，与分发脚本并存，用于开发阶段逐级验证（身份门禁、SMBus 读取、写回）。目标机实测结果：QUERY_HW `SMBusBase=0x0b00 ChipId=d802 HwMatched=1`；`--dimm` 已装 `0x53/0x51` OK、空槽 `0x50/0x52` BUS_ERR；`--once` 6 轮 `status=0 written/readback 一致`；常驻 RUNNING 0.5s 每轮 FEED ok 写回一致。
 
 身份未通过时检查：
 
@@ -104,9 +102,9 @@ Get-Content C:\ProgramData\RAMFan\ramfan.log -Tail 20   # 观察喂值循环
 | 共享定义       | `driver/ramfan_ioctl.h`                                         | IOCTL、固定目标端口白名单、硬件常量                                                                              |
 | 用户态服务     | `service/ramfan-service.c`                                      | `--identity`/`--dimm`/`--once`；SCM 常驻 0.5s 循环（`--install`/`--uninstall`）                        |
 | 构建           | `build.ps1`                                                     | 定位 VS/WDK，x64 Debug/Release                                                                                   |
-| 发布打包       | `build-release.ps1`                                             | 签名发布副本 + 组装`release/windows/`（含根 README/LICENSE），打印包内容清单                                   |
+| 发布打包 | `build-release.ps1` | 自检、编译、签名、验签和 7z 打包 |
 | 分发安装       | `install.ps1`、`uninstall.ps1`                                | 自动提权；一键配置环境（testsigning/HVCI/证书）+ 重启续装 + AUTO_START 部署；卸载默认关 testsigning；PS 5.1 兼容 |
 | 安装说明       | `INSTALL.md`                                                    | 面向测试版用户的安装/卸载/风险说明                                                                               |
 | 测试证书       | `RAMFanTestSign.cer`                                            | 公钥证书（驱动加载失败 577 时导入）                                                                              |
-| 开发脚本       | `identity-gate-prep.ps1`、`identity-gate-rollback.ps1`        | 签名 + 加载驱动 + 运行检查（机主/受权 agent 执行）                                                               |
+| 开发脚本       | `identity-gate-prep.ps1`、`identity-gate-rollback.ps1`        | 签名 + 加载驱动 + 运行检查                                                               |
 | 历史工具       | `experiment-b-prep.ps1`、`experiment-b-rollback.ps1`          | 证书/签名/清理通用工具；`experiment-b-logs/` 结果不入库                                                        |

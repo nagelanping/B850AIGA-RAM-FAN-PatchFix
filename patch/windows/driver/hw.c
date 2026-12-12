@@ -1,14 +1,14 @@
-/* hw.c — 身份探针 + 受控 SMBus 读取 + NCT Virtual_TEMP 写回（§5.2 第 1/2/3 步）
+/* hw.c — 身份探针 + 受控 SMBus 读取 + NCT Virtual_TEMP 写回
  *
- * 2026-09-05 机主批准的非 PnP 受控模型内允许的硬件访问：
+ * 非 PnP 驱动的硬件访问范围：
  *   - 系统 PnP 枚举（只读注册表）：确认 FCH SMBus VEN_1022&DEV_790B 存在。
  *     Enum\PCI 下不存在裸 VEN_1022&DEV_790B 键，子键是完整 hardware id
  *     （VEN_1022&DEV_790B&SUBSYS_xxx&REV_xx），枚举该键做前缀匹配；
  *   - 标准 SIO 0x2e/0x2f（白名单）：解锁→读 chip id（0x20/0x21）→锁定；
- *   - SMBus 事务寄存器（基址 0xb00，偏移 0x00..0x06）：§5.2 第 2 步批准，
- *     仅用于读取 SPD/DIMM 数据；必须由驱动内完整序列加锁执行。
- *   - NCT 自定义端口 0x295/0x296（白名单）：§5.2 第 3 步批准，仅写 page
- *     0x0c / reg 0x36（Virtual_TEMP），写前保存当前页、写后尽力恢复；
+ *   - SMBus 事务寄存器（基址 0xb00，偏移 0x00..0x06）仅用于读取 SPD/DIMM 数据。
+ *     驱动必须对完整事务加锁。
+ *   - NCT 自定义端口 0x295/0x296（白名单）仅写 page 0x0c / reg 0x36
+ *     （Virtual_TEMP），写前保存当前页、写后尽力恢复；
  *     页选择保留高 4 位（仿固件 SkSmartFanCtrlPei 序列）。
  * 不写 FAN5 曲线/模式/温度源（page 0x09），不写其它 NCT 寄存器。
  */
@@ -148,7 +148,7 @@ RamFanProbeNctChipId(UCHAR *hi, UCHAR *lo)
     return STATUS_SUCCESS;
 }
 
-/* ---- SMBus HST word read（§5.2 第 2 步：受控读取 DIMM） ----
+/* ---- SMBus HST word read（受控读取 DIMM） ----
  *
  * 仅允许 base == RAMFAN_SMBUS_RESOURCE_START（0xb00）。调用方必须：
  *   - 已完成身份门禁（ControllerFound && chip id 匹配）；
@@ -178,7 +178,7 @@ RamFanSmbusReadWord(USHORT base, UCHAR addr7, UCHAR cmd,
         return STATUS_ACCESS_DENIED;  /* 白名单：只允许固定目标基址 */
     }
     /* g_SmbusRecoveryFailed：一次 BUSY 恢复失败后本驱动生命周期内拒绝所有后续事务。
-     * 平台无法热卸载驱动（sc stop 1052，见 LOG），该 sticky 状态只随驱动重载清除；
+     * 平台无法热卸载驱动（sc stop 1052），该 sticky 状态只随驱动重载清除；
      * 服务端输出会把此时各槽记为 TIMEOUT+HstSts=0，与真实单槽超时（HstSts 含 BUSY）
      * 可区分。此标志依赖串行队列保证单线程访问；若未来引入第二个队列/设备需加锁。 */
     if (g_SmbusRecoveryFailed) {
@@ -248,8 +248,8 @@ RamFanCelsiusFromRaw(USHORT raw)
     return (scaled * 25) / 100;
 }
 
-/* ---- NCT Virtual_TEMP 写回（§5.2 第 3 步：单次写回） ----
- * 只允许写 page 0x0c / reg 0x36（LOG.md 已确认：°C×1，例 0x1e=30°C）。
+/* ---- NCT Virtual_TEMP 单次写回 ----
+ * 只允许写 page 0x0c / reg 0x36（°C×1，例 0x1e=30°C）。
  * 端口固定为白名单 0x295/0x296（NCT_SIO_IDX/DAT），无外部 base 参数。
  * 序列（仿固件 SkSmartFanCtrlPei 页选择）：
  *   1) 读当前页保存：outb(0x4e, 0x295); v=inb(0x296)  → 保存 v

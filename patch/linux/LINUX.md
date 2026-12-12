@@ -10,13 +10,13 @@
 
 目标机的 `i2c_piix4` 已绑定 FCH SMBus `0xb00`，两根 DIMM 分别对应两个 `spd5118` hwmon 设备。直接从用户态发起 SMBus 事务无法与内核协调，因此服务只从 sysfs 读取温度。
 
-## 构建
+## 编译和打包
 
-```bash
-cargo build --release
-```
+在 `patch/linux/` 下执行 `bash build-release.sh`。需要 Bash、GNU tar、gzip、GNU coreutils、Rust x86-64 GNU 工具链、rustfmt 和 Clippy。
 
-## 实机验证（阶段 B，已完成）
+脚本离线检查格式、编译和测试，构建 Release 二进制，将其与 systemd 单元、安装指南、README 和许可证打包。核对包内文件后写入仓库根目录下的 `release/B850AIGA-RAM-FAN-PatchFix.tar.gz` 并输出 SHA-256。单独编译可执行 `cargo build --release --frozen`。
+
+## 实机验证
 
 需要 root（`/dev/port`）。测试前记录基线：
 

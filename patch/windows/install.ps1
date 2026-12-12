@@ -4,7 +4,7 @@
 #       曲线重启失效修复。驱动读取 DIMM 温度并持续写入 NCT6796D Virtual_TEMP
 #       （SIO 页 0x0c / reg 0x36），使 FAN5=MEM_FAN 按 BIOS 曲线运行。
 #
-# 一键流程（2026-09-06 机主定案）：
+# 安装流程：
 #   1) 自动开启 testsigning（bcdedit /set testsigning on）
 #   2) 自动关闭内存完整性 HVCI（注册表 DeviceGuard）
 #   3) 自动导入同目录 RAMFanTestSign.cer（Root/TrustedPublisher）

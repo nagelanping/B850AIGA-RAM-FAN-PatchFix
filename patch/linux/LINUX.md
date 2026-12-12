@@ -8,10 +8,7 @@
 
 ## 为什么读 sysfs 而不是自己发 SMBus
 
-实机验证（LOG.md 阶段 B 第 1/2 轮）：内核 `i2c_piix4` 绑定 FCH SMBus `0xb00` 并
-持续维护 SPD5118 温度（两根 DIMM = 两个 `spd5118` hwmon）。用户态 raw 事务可行但
-状态位语义苛刻（成功也置 `sts bit1`），且与内核并发无锁。按 WORKFLOW 阶段 0 第 2 条，
-sysfs 是优先路径；raw SMBus 结论（含 sts 位数据）保留在 LOG.md 供 Windows 方案复用。
+目标机的 `i2c_piix4` 已绑定 FCH SMBus `0xb00`，两根 DIMM 分别对应两个 `spd5118` hwmon 设备。直接从用户态发起 SMBus 事务无法与内核协调，因此服务只从 sysfs 读取温度。
 
 ## 构建
 
@@ -64,6 +61,6 @@ sudo rm /etc/systemd/system/ram-fan-virtual-temp.service /usr/local/sbin/ram-fan
 
 ## 已验证状态与已知风险
 
-- ~~与 `nct6775` 并发访问 NCT 口~~：已通过短时观察（阶段 C 部署实机 2 分钟采样无毛刺，见 LOG）。用户态的多步 SIO 序列无法与内核驱动原子化，仍保留理论竞态风险。
-- `ProtectSystem=strict` sandbox：已验证通过（服务在 strict sandbox 下正常读写 `/dev/port` 与 `/sys`）。
-- ~~stale 策略~~：已定案——失败只跳过写入并告警，不设超时回退值（见 LOG 阶段 C 准备）。
+- 目标机实测：与 `nct6775` 同时运行的两分钟采样中未观察到毛刺。用户态多步 SIO 访问无法与内核驱动保持原子性，仍有竞态风险。
+- 服务在 `ProtectSystem=strict` 下可正常访问 `/dev/port` 和 `/sys`。
+- 读取失败时跳过写入并告警，不设超时回退温度。

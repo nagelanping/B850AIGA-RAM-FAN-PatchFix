@@ -2,7 +2,7 @@
 
 把 DIMM 温度持续喂给 NCT6796D 的 `Virtual_TEMP`（SIO 页 `0x0c` / reg `0x36`），使 `FAN5=MEM_FAN` 在 BIOS 数据源为“内存温度”时按 BIOS 曲线运行。
 
-**当前阶段**（2026-09-06）：身份门禁、SPD 读取、FEED_ONCE、常驻 0.5s 喂值、方案 B（温度屏蔽 + 单槽重试 + 门禁缓存）均实机验证通过并经压测（45–46°C 稳定写回一致）。公测版（测试签名，一键安装 + 开机自启）已打包。
+Windows 交付形态为测试签名公测版，提供安装脚本与开机自启。目标机已验证身份门禁、SPD 读取、单次写回和 0.5 秒常驻循环。压测期间温度为 45–46°C，写入值与读回值一致。
 
 PnP 绑定（upper-filter / function-driver）已在实验 B/C 证伪并删除；驱动不接收 `EvtDeviceAdd`/translated resources。
 
@@ -14,9 +14,9 @@ PnP 绑定（upper-filter / function-driver）已在实验 B/C 证伪并删除�
 
 ## 授权边界
 
-- **身份依据**：主板型号、PCI `DEV_790B`（系统 PnP 枚举）、NCT chip id `0xd802`。用于拒绝式校验。
+- **身份依据**：适用主板为 MS-iCraft B850 AIGA。驱动的 `HwMatched` 判定只检查系统枚举中是否存在目标控制器 `DEV_790B` 及 NCT chip id 是否为 `0xd802`，不验证主板型号。
 - **访问依据**：无已确认的 Windows 资源持有或独占授权。ACPI/PCI 证据不能推出端口访问授权。
-- **实验批准**：2026-09-05 批准本目标机受控实验例外，逐级批准至常驻喂值并实机验证（见 `LOG.md` 对应日期条目）。
+- **实验批准**：2026-09-05 批准本目标机受控实验例外，逐级批准至常驻喂值并实机验证。
 - **发布批准**：2026-09-06 定案——测试签名公测版为最终交付形态，无官方认证计划。
 
 当前批准允许的驱动硬件访问：系统 PnP 枚举读 `Enum\PCI`（DEV_790B 存在性）、标准 SIO `0x2e/0x2f`（chip id 探针）、SMBus 基址 `0xb00` 事务寄存器（SPD word-read，命令 `0x31`）、NCT 自定义 SIO `0x295/0x296`（仅写 page `0x0c` / reg `0x36` 并读回校验，页保存/恢复）。不提供任意端口或任意寄存器 IOCTL。
@@ -77,7 +77,7 @@ C:\ProgramData\RAMFan\ramfan-service.exe --once          # 单次读→写回并
 
 卸载：运行 `uninstall.ps1`（自动提权），停删 `RAMFan`/`RAMFanPnP` 服务、删驱动文件与 `ProgramData\RAMFan\ramfan-service.exe` 副本，并默认关闭 testsigning（需重启生效）。
 
-开发用实机脚本（机主或受权 agent 执行）：`identity-gate-prep.ps1` / `identity-gate-rollback.ps1`，与分发脚本并存，用于开发阶段逐级验证（身份门禁、SMBus 读取、写回）。历史结果见 `LOG.md` 2026-09-05 条目：QUERY_HW `SMBusBase=0x0b00 ChipId=d802 HwMatched=1`；`--dimm` 已装 `0x53/0x51` OK、空槽 `0x50/0x52` BUS_ERR；`--once` 6 轮 `status=0 written/readback 一致`；常驻 RUNNING 0.5s 每轮 FEED ok 写回一致。
+开发用实机脚本（机主或受权 agent 执行）：`identity-gate-prep.ps1` / `identity-gate-rollback.ps1`，与分发脚本并存，用于开发阶段逐级验证（身份门禁、SMBus 读取、写回）。目标机实测结果：QUERY_HW `SMBusBase=0x0b00 ChipId=d802 HwMatched=1`；`--dimm` 已装 `0x53/0x51` OK、空槽 `0x50/0x52` BUS_ERR；`--once` 6 轮 `status=0 written/readback 一致`；常驻 RUNNING 0.5s 每轮 FEED ok 写回一致。
 
 身份未通过时检查：
 

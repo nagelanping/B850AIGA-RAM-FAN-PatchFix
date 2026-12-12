@@ -7,8 +7,11 @@ __pycache__/
 *.pyc
 *.pyo
 
-# 临时分析工程（ghidra 等，体积大且可再生）
-tmp/ghidra_proj/
+# 本地分析、任务草稿与按日期归档的工作副本
+/tmp/
+/.agent/scratch/
+/archive/????-??-??_*/
+/PAPERCUTS.md
 
 # Rust
 patch/linux/target/

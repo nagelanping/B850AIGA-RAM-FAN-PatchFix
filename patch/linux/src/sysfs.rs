@@ -6,6 +6,7 @@
 
 use std::fs;
 use std::io;
+use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 
 const SENSOR_NAME: &str = "spd5118";
@@ -34,35 +35,36 @@ pub fn find_sensor_hwmuns() -> io::Result<Vec<PathBuf>> {
 
 /// 读取一个 hwmon 目录下全部 temp*_input，返回 (文件路径, 摄氏度) 列表。
 pub fn read_hwmon_temps(dir: &Path) -> Vec<(PathBuf, io::Result<u32>)> {
+    // hwmon 编号可能在扫描后被复用。名称和温度必须来自同一个已打开的目录。
+    let sensor = match fs::File::open(dir) {
+        Ok(sensor) => sensor,
+        Err(e) => return vec![(dir.to_path_buf(), Err(e))],
+    };
+    let pinned = PathBuf::from(format!("/proc/self/fd/{}", sensor.as_raw_fd()));
+    match is_sensor(&pinned) {
+        Ok(true) => {}
+        Ok(false) => {
+            let err = io::Error::new(io::ErrorKind::InvalidData, "hwmon is no longer spd5118");
+            return vec![(dir.to_path_buf(), Err(err))];
+        }
+        Err(e) => return vec![(dir.to_path_buf(), Err(e))],
+    }
     let mut out = Vec::new();
-    let Ok(rd) = fs::read_dir(dir) else {
-        out.push((
-            dir.to_path_buf(),
-            Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("hwmon dir gone: {}", dir.display()),
-            )),
-        ));
-        return out;
+    let rd = match fs::read_dir(&pinned) {
+        Ok(rd) => rd,
+        Err(e) => return vec![(dir.to_path_buf(), Err(e))],
     };
     for entry in rd {
-        let Ok(e) = entry else {
-            out.push((
-                dir.to_path_buf(),
-                Err(io::Error::other(format!(
-                    "failed to enumerate hwmon dir: {}",
-                    dir.display(),
-                ))),
-            ));
-            continue;
+        let e = match entry {
+            Ok(e) => e,
+            Err(e) => return vec![(dir.to_path_buf(), Err(e))],
         };
         let name = e.file_name().to_string_lossy().into_owned();
         let channel = name
             .strip_prefix("temp")
             .and_then(|s| s.strip_suffix("_input"));
         if channel.is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())) {
-            let path = e.path();
-            out.push((path.clone(), read_temp_input(&path)));
+            out.push((dir.join(name), read_temp_input(&e.path())));
         }
     }
     if out.is_empty() {
@@ -90,18 +92,23 @@ pub fn millideg_to_celsius(milli: i64) -> io::Result<u32> {
 
 fn read_temp_input(path: &Path) -> io::Result<u32> {
     let s = fs::read_to_string(path)?;
-    let milli: i64 = s.trim().parse().map_err(|e| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("{}: {e}", path.display()),
-        )
-    })?;
+    let milli: i64 = s
+        .trim()
+        .parse()
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     millideg_to_celsius(milli)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sensor_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("rvft-{label}-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("name"), "spd5118\n").unwrap();
+        dir
+    }
 
     #[test]
     fn millideg_rounding() {
@@ -122,26 +129,47 @@ mod tests {
     }
     #[test]
     fn read_hwmon_temps_empty_dir_reports_error() {
-        let dir = std::env::temp_dir().join("rvft-empty");
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let dir = sensor_dir("empty");
         let res = read_hwmon_temps(&dir);
         assert_eq!(res.len(), 1);
         assert!(res[0].1.is_err());
-        let _ = fs::remove_dir_all(&dir);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn read_hwmon_temps_reads_temp_input() {
-        let dir = std::env::temp_dir().join("rvft-temp");
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("name"), "spd5118\n").unwrap();
+        let dir = sensor_dir("temp");
         fs::write(dir.join("temp1_input"), "43250\n").unwrap();
         fs::write(dir.join("temp1_max"), "80000\n").unwrap();
         let res = read_hwmon_temps(&dir);
         assert_eq!(res.len(), 1);
         assert_eq!(res[0].1.as_ref().unwrap(), &43);
-        let _ = fs::remove_dir_all(&dir);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reused_hwmon_number_rejects_other_sensor() {
+        let dir = sensor_dir("reused");
+        assert!(is_sensor(&dir).unwrap());
+        fs::write(dir.join("name"), "other\n").unwrap();
+        fs::write(dir.join("temp1_input"), "49000\n").unwrap();
+        let res = read_hwmon_temps(&dir);
+        assert_eq!(res.len(), 1);
+        assert_eq!(
+            res[0].1.as_ref().unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn invalid_hwmon_path_preserves_error_kind() {
+        let dir = sensor_dir("invalid");
+        let res = read_hwmon_temps(&dir.join("name"));
+        assert_eq!(
+            res[0].1.as_ref().unwrap_err().kind(),
+            io::ErrorKind::NotADirectory
+        );
+        fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 468" width="1000" height="468" role="img" aria-label="MS-iCraft B850 AIGA 内存风扇固件缺陷与双平台修复架构图">
+  <defs>
+    <marker id="arr-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 2 L 8.5 5 L 1.5 8 z" class="mk-muted"/>
+    </marker>
+    <marker id="arr-err" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 2 L 8.5 5 L 1.5 8 z" class="mk-err"/>
+    </marker>
+    <marker id="arr-hub" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 2 L 8.5 5 L 1.5 8 z" class="mk-hub"/>
+    </marker>
+    <marker id="arr-ok" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 2 L 8.5 5 L 1.5 8 z" class="mk-ok"/>
+    </marker>
+
+    <style>
+      :root {
+        --bg: #ffffff;
+        --border: #d0d7de;
+        --divider: #e5e7eb;
+        --card-bg: #f8fafc;
+        --card-border: #cbd5e1;
+        --text-1: #0f172a;
+        --text-2: #475569;
+        --text-3: #64748b;
+
+        --hub-bg: #fffbeb;
+        --hub-border: #d97706;
+        --hub-text: #92400e;
+
+        --err-bg: #fef2f2;
+        --err-border: #dc2626;
+        --err-text: #991b1b;
+
+        --ok-bg: #f0fdf4;
+        --ok-border: #16a34a;
+        --ok-text: #166534;
+
+        --line-muted: #94a3b8;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1117;
+          --border: #30363d;
+          --divider: #21262d;
+          --card-bg: #161b22;
+          --card-border: #30363d;
+          --text-1: #e6edf3;
+          --text-2: #8b949e;
+          --text-3: #7d8590;
+
+          --hub-bg: #1c1912;
+          --hub-border: #b08800;
+          --hub-text: #d29922;
+
+          --err-bg: #1f1315;
+          --err-border: #b62324;
+          --err-text: #f85149;
+
+          --ok-bg: #111d15;
+          --ok-border: #238636;
+          --ok-text: #3fb950;
+
+          --line-muted: #6e7681;
+        }
+      }
+
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", "Sarasa Mono SC", Consolas, monospace; }
+
+      .canvas { fill: var(--bg); stroke: var(--border); stroke-width: 1; }
+      .divider { stroke: var(--divider); stroke-width: 1; }
+
+      .sec-num { font-size: 11px; font-weight: 600; fill: var(--text-3); }
+      .sec-title { font-size: 13.5px; font-weight: 600; fill: var(--text-1); }
+      .sec-note { font-size: 11.5px; font-weight: 400; fill: var(--text-2); }
+
+      .card { fill: var(--card-bg); stroke: var(--card-border); stroke-width: 1; }
+      .card-hub { fill: var(--hub-bg); stroke: var(--hub-border); stroke-width: 1.25; }
+      .card-err { fill: var(--err-bg); stroke: var(--err-border); stroke-width: 1; }
+      .card-ok { fill: var(--ok-bg); stroke: var(--ok-border); stroke-width: 1.1; }
+
+      .t-main { font-size: 13px; font-weight: 600; fill: var(--text-1); }
+      .t-sub { font-size: 11px; font-weight: 400; fill: var(--text-2); }
+      .t-hub { font-size: 11px; font-weight: 500; fill: var(--hub-text); }
+      .t-err { font-size: 11px; font-weight: 500; fill: var(--err-text); }
+      .t-ok { font-size: 11px; font-weight: 500; fill: var(--ok-text); }
+      .t-edge { font-size: 10.5px; font-weight: 500; fill: var(--text-2); }
+      .t-edge-err { font-size: 10.5px; font-weight: 500; fill: var(--err-text); }
+
+      .line-muted { fill: none; stroke: var(--line-muted); stroke-width: 1.25; }
+      .line-err { fill: none; stroke: var(--err-border); stroke-width: 1.25; }
+      .line-hub { fill: none; stroke: var(--hub-border); stroke-width: 1.25; }
+      .line-ok { fill: none; stroke: var(--ok-border); stroke-width: 1.25; }
+
+      .mk-muted { fill: var(--line-muted); }
+      .mk-err { fill: var(--err-border); }
+      .mk-hub { fill: var(--hub-border); }
+      .mk-ok { fill: var(--ok-border); }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0.5" y="0.5" width="999" height="467" rx="10" class="canvas"/>
+
+  <!-- ===================================================================== -->
+  <!-- 01 PROBLEM                                                            -->
+  <!-- ===================================================================== -->
+  <text x="32" y="34" class="mono sec-num">01</text>
+  <text x="54" y="34" class="sans sec-title">固件缺陷</text>
+  <text x="120" y="34" class="sans sec-note">重启进入操作系统后，内存风扇温度通道断供</text>
+
+  <!-- Row 1: BIOS Setup -->
+  <rect x="32" y="54" width="196" height="58" rx="7" class="card"/>
+  <text x="48" y="79" class="sans t-main">BIOS Setup (DXE)</text>
+  <text x="48" y="98" class="sans t-sub">打开内存风扇曲线页时活动</text>
+
+  <path d="M 228 83 L 266 83" class="line-muted" marker-end="url(#arr-muted)"/>
+
+  <rect x="274" y="54" width="224" height="58" rx="7" class="card"/>
+  <text x="290" y="79" class="mono t-main">SkSmartFanProtocol</text>
+  <text x="290" y="98" class="sans t-sub">读 SMBus 温度，仅在页面内写入</text>
+
+  <!-- Row 2: After OS Boot -->
+  <rect x="32" y="130" width="196" height="58" rx="7" class="card"/>
+  <text x="48" y="155" class="sans t-main">重启进入操作系统</text>
+  <text x="48" y="174" class="sans t-sub">ExitBootServices 后 DXE 结束</text>
+
+  <path d="M 228 159 L 266 159" class="line-muted" marker-end="url(#arr-muted)"/>
+
+  <rect x="274" y="130" width="224" height="58" rx="7" class="card-err"/>
+  <text x="290" y="155" class="sans t-main">SMM / ACPI 无持续写入</text>
+  <text x="290" y="174" class="sans t-err">运行时无固件机制更新温度</text>
+
+  <!-- Merge Edges -> Bug Hub -->
+  <path d="M 498 83 L 524 83 Q 530 83 530 89 L 530 105 Q 530 111 536 111 L 552 111" class="line-muted" marker-end="url(#arr-muted)"/>
+  <path d="M 498 159 L 524 159 Q 530 159 530 153 L 530 137 Q 530 131 536 131 L 552 131" class="line-err" stroke-dasharray="4 3" marker-end="url(#arr-err)"/>
+  <text x="528" y="176" text-anchor="middle" class="sans t-edge-err">断供</text>
+
+  <!-- Bug Hub: Virtual_TEMP -->
+  <rect x="560" y="78" width="196" height="86" rx="7" class="card-hub"/>
+  <text x="576" y="103" class="sans t-main">NCT Virtual_TEMP</text>
+  <text x="576" y="123" class="mono t-hub">Page 0x0c · Reg 0x36</text>
+  <text x="576" y="146" class="sans t-sub">无硬件绑定，保持初始低值</text>
+
+  <!-- Bug Hub -> FAN5 -->
+  <path d="M 756 121 L 788 121" class="line-muted" marker-end="url(#arr-muted)"/>
+
+  <!-- Bug Result -->
+  <rect x="796" y="78" width="172" height="86" rx="7" class="card-err"/>
+  <text x="812" y="103" class="mono t-main">FAN5 = MEM_FAN</text>
+  <text x="812" y="124" class="sans t-err">曲线失效</text>
+  <text x="812" y="146" class="sans t-sub">停留在曲线最低档 PWM</text>
+
+  <!-- Divider -->
+  <line x1="32" y1="216" x2="968" y2="216" class="divider"/>
+
+  <!-- ===================================================================== -->
+  <!-- 02 PATCH FIX                                                          -->
+  <!-- ===================================================================== -->
+  <text x="32" y="250" class="mono sec-num">02</text>
+  <text x="54" y="250" class="sans sec-title">补丁修复</text>
+  <text x="120" y="250" class="sans sec-note">不改写 BIOS 与原有曲线，以 0.5s 周期补齐同一温度寄存器</text>
+
+  <!-- Row 1: Linux -->
+  <rect x="32" y="272" width="196" height="68" rx="7" class="card"/>
+  <text x="48" y="297" class="sans t-main">Linux · spd5118</text>
+  <text x="48" y="315" class="mono t-sub">/sys/class/hwmon</text>
+  <text x="48" y="330" class="sans t-sub">经内核读温，不争抢 SMBus</text>
+
+  <path d="M 228 306 L 266 306" class="line-muted" marker-end="url(#arr-muted)"/>
+
+  <rect x="274" y="272" width="224" height="68" rx="7" class="card"/>
+  <text x="290" y="297" class="sans t-main">Rust 守护进程 (systemd)</text>
+  <text x="290" y="315" class="sans t-sub">零外部依赖 · 目录 fd 核对防漂移</text>
+  <text x="290" y="330" class="mono t-sub">/dev/port 写回 · 读不全即跳过</text>
+
+  <!-- Row 2: Windows -->
+  <rect x="32" y="362" width="196" height="68" rx="7" class="card"/>
+  <text x="48" y="387" class="sans t-main">Windows · FCH SMBus</text>
+  <text x="48" y="405" class="mono t-sub">0xb00 · SPD 0x53..0x50</text>
+  <text x="48" y="420" class="sans t-sub">命令 0x31 · 四槽 word-read</text>
+
+  <path d="M 228 396 L 266 396" class="line-muted" marker-end="url(#arr-muted)"/>
+
+  <rect x="274" y="362" width="224" height="68" rx="7" class="card"/>
+  <text x="290" y="387" class="sans t-main">KMDF 驱动 RAMFanPnP</text>
+  <text x="290" y="405" class="sans t-sub">DEV_790B + 0xd802 拒绝式门禁</text>
+  <text x="290" y="420" class="sans t-sub">固定白名单 · 事务锁 · 页保存恢复</text>
+
+  <!-- Merge Edges -> Fix Hub -->
+  <path d="M 498 306 L 524 306 Q 530 306 530 312 L 530 335 Q 530 341 536 341 L 552 341" class="line-hub" marker-end="url(#arr-hub)"/>
+  <path d="M 498 396 L 524 396 Q 530 396 530 390 L 530 367 Q 530 361 536 361 L 552 361" class="line-hub" marker-end="url(#arr-hub)"/>
+  <text x="528" y="414" text-anchor="middle" class="mono t-hub">0.5s</text>
+
+  <!-- Fix Hub: Virtual_TEMP -->
+  <rect x="560" y="308" width="196" height="86" rx="7" class="card-hub"/>
+  <text x="576" y="333" class="sans t-main">NCT Virtual_TEMP</text>
+  <text x="576" y="353" class="mono t-hub">Page 0x0c · Reg 0x36</text>
+  <text x="576" y="376" class="sans t-sub">写入最高 DIMM 温度并读回校验</text>
+
+  <!-- Fix Hub -> FAN5 -->
+  <path d="M 756 351 L 788 351" class="line-ok" marker-end="url(#arr-ok)"/>
+
+  <!-- Fix Result -->
+  <rect x="796" y="308" width="172" height="86" rx="7" class="card-ok"/>
+  <text x="812" y="333" class="mono t-main">FAN5 = MEM_FAN</text>
+  <text x="812" y="354" class="sans t-ok">恢复原有曲线</text>
+  <text x="812" y="376" class="sans t-sub">PWM 实时跟随 DIMM 最高温</text>
+</svg>

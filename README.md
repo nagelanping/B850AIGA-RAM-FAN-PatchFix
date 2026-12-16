@@ -14,6 +14,10 @@
 
 本补丁以 0.5 秒周期读取各条 DIMM 的实时温度，取最高有效值写入 NCT `Virtual_TEMP` 并读回校验，使内存风扇按 BIOS 中原有曲线正常工作。全过程不修改风扇曲线、温度源、BIOS 或固件。
 
+### Bug 与修复示意图
+
+![MS-iCraft B850 AIGA 内存风扇固件缺陷与双平台修复架构图](docs/assets/architecture.svg)
+
 ## 实现概览
 
 两个平台均采用最小权限与最小写入面设计，不引入第三方端口驱动：
@@ -63,6 +67,7 @@
 
 ## 仓库结构与文档
 
+- [docs/blog-ram-fan-fix.md](docs/blog-ram-fan-fix.md)：问题排查经过与双平台实现记录。
 - [patch/linux/LINUX.md](patch/linux/LINUX.md) / [patch/linux/INSTALL.md](patch/linux/INSTALL.md)：Linux 端实现、构建打包与安装指南。
 - [patch/windows/WINDOWS.md](patch/windows/WINDOWS.md) / [patch/windows/INSTALL.md](patch/windows/INSTALL.md)：Windows 驱动与服务架构、自检构建、签名打包与安装说明。
 - `ref/`：只读 BIOS 分析与硬件探测参考材料。

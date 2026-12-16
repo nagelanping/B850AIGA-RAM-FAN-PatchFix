@@ -24,13 +24,13 @@ patch/windows/service/x64/
 patch/windows/service/ramfan-service/x64/
 patch/windows/service/ramfan-service/obj/
 
-
 # 实验 B 产物与日志（含测试签名包、catalog、.sys、证书状态），不入库
 patch/windows/experiment-b-logs/
+
 # IDE 配置
 .vscode/
 
-# 逆向参考：可再生的大体积产物（UEFIExtract 解包、重复 ROM），
-# 磁盘保留，不入库
-ref/bios/bios.rom.dump/
-ref/MSiCraftB850AIGA16/Shell Update BIOS/EFI/BOOT/MSiCraftB850AIGA_E1.6D_011526.ROM
+# 逆向参考：大体积官方 BIOS 更新包与可再生解包产物（本地保留，不入库）
+ref/bios/*.dump/
+ref/MSiCraftB850AIGA*/Shell Update BIOS/EFI/BOOT/*.ROM
+ref/MSiCraftB850AIGA27/
